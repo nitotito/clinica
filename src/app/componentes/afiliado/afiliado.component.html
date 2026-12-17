@@ -11,9 +11,9 @@
         <div *ngIf="!mostrarMensajeExito">
             <!--- Botones principales --->
             <div class="main-buttons">
-                <button id="btnNuevoTurno" (click)="mostrarEspecialidades()">Nuevo turno</button>
-                <button (click)="mostrarHistorialTurnos()" [disabled]="isLoading">Turnos previos</button>
-                <button (click)="misTurnos()" [disabled]="isLoadingAux">Turnos en progreso</button>
+                <button id="btnNuevoTurno" (click)="mostrarEspecialidades()" [disabled]="guardandoTurno">Nuevo turno</button>
+                <button (click)="mostrarHistorialTurnos()" [disabled]="isLoading || guardandoTurno">Turnos previos</button>
+                <button (click)="misTurnos()" [disabled]="isLoadingAux || guardandoTurno">Turnos en progreso</button>
             </div>
         </div>
 
@@ -34,36 +34,42 @@
             <div id="disponibilidad" *ngIf="especialidadSeleccionada">
                 <h3>Disponibilidad para: {{ especialidadSeleccionada }}</h3>
 
-                <!-- Selección de fecha -->
-                <label for="date-select">Fecha disponible:</label>
-                <input type="date" [(ngModel)]="selectedDate" (change)="onDateSelect()" [min]="minDate" [max]="maxDate"
-                    (keydown)="disableInvalidDays($event)">
-
-                <!-- Selección de hora -->
-                <div *ngIf="selectedDate">
-                    
-                    <div *ngIf="hasAvailableHours; else noHours">
-                        <label for="hour-buttons">Hora disponible:</label>
-                        <div id="hour-buttons" class="hour-buttons-container">
-                            <!-- Crear un botón por cada hora disponible -->
-                            <button 
-                                *ngFor="let hour of availableHours" 
-                                [class.selected]="hour === selectedHour"
-                                (click)="confirmarTurno(hour)">
-                                {{ hour }}
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Template para cuando NO hay horas -->
-                    <ng-template #noHours>
-                        <p class="no-hours-message">No hay horarios disponibles para esta fecha.</p>
-                    </ng-template>
-
+                <p *ngIf="cargandoDisponibilidad">Cargando profesionales…</p>
+                <p *ngIf="!cargandoDisponibilidad && !opcionesDisponibilidad.length">No hay profesionales disponibles.</p>
+                <div *ngIf="opcionesDisponibilidad.length">
+                    <label for="profesional-select">Profesional:</label>
+                    <select id="profesional-select" [(ngModel)]="disponibilidad" (ngModelChange)="onDateSelect()">
+                        <option [ngValue]="null">Seleccioná un profesional</option>
+                        <option *ngFor="let opcion of opcionesDisponibilidad" [ngValue]="opcion.horario">
+                            {{ opcion.nombre }} ({{ opcion.horario.dias }} · {{ opcion.horario.desde }}–{{ opcion.horario.hasta }})
+                        </option>
+                    </select>
                 </div>
+                <div *ngIf="disponibilidad">
+                    <label for="date-select">Fecha disponible:</label>
+                    <input id="date-select" type="date" [(ngModel)]="selectedDate" (change)="onDateSelect()"
+                        [min]="minDate" [max]="maxDate">
+                </div>
+                <ng-container *ngIf="disponibilidad && selectedDate">
+                    <ng-container *ngTemplateOutlet="selectorHorarios"></ng-container>
+                </ng-container>
             </div>
         </div>
         
+        <ng-template #selectorHorarios>
+            <p *ngIf="cargandoHorarios" role="status">Cargando horarios…</p>
+            <ng-container *ngIf="!cargandoHorarios">
+                <div *ngIf="hasAvailableHours; else sinHorarios" class="hour-buttons-container"
+                    role="group" aria-label="Horarios disponibles">
+                    <button type="button" *ngFor="let hour of availableHours" [class.selected]="hour === selectedHour"
+                        [disabled]="guardandoTurno" (click)="confirmarTurno(hour)">{{ hour }}</button>
+                </div>
+                <ng-template #sinHorarios>
+                    <p class="no-hours-message">No hay horarios disponibles para esta fecha.</p>
+                </ng-template>
+            </ng-container>
+        </ng-template>
+
         <!-- Turnos finalizados -->
         <div *ngIf="mostrarHistorial">
             <h2>Historial de Turnos Previos</h2>
@@ -136,6 +142,27 @@
         <!-- Turnos en progreso -->
         <div *ngIf="turnosPropios">
             <h2>Turnos en progreso</h2>
+
+            <section *ngIf="turnoAReprogramar as original" class="border rounded p-3 my-3" aria-labelledby="titulo-reprogramacion">
+                <h3 id="titulo-reprogramacion">Reprogramar turno</h3>
+                <p>Horario actual: {{ original.fecha | date:'dd/MM/yyyy':'UTC' }} a las {{ original.hora }}.</p>
+                <p>Podés elegir una nueva fecha y hora con el mismo profesional.</p>
+                <p *ngIf="cargandoDisponibilidad" role="status">Cargando disponibilidad…</p>
+                <div *ngIf="horariosReprogramacion.length">
+                    <label for="reprogramar-fecha">Nueva fecha</label>
+                    <input id="reprogramar-fecha" class="form-control w-auto" type="date" [(ngModel)]="selectedDate"
+                        (change)="onDateSelect()" [min]="minDate" [max]="maxDate" [disabled]="guardandoTurno">
+                    <ng-container *ngIf="selectedDate">
+                        <ng-container *ngTemplateOutlet="selectorHorarios"></ng-container>
+                    </ng-container>
+                </div>
+                <p *ngIf="!cargandoDisponibilidad && !horariosReprogramacion.length && !mensajeReprogramacion">
+                    El profesional no tiene horarios disponibles para reprogramar.
+                </p>
+                <p *ngIf="mensajeReprogramacion" role="status">{{ mensajeReprogramacion }}</p>
+                <button type="button" class="btn btn-outline-secondary btn-sm mt-2"
+                    [disabled]="guardandoTurno" (click)="cerrarReprogramacion()">Volver a mis turnos</button>
+            </section>
             
             <div *ngIf="isHasTurno; else noTurno">
                 <table class="historial-table">
@@ -161,12 +188,14 @@
                             <td>{{ turno.especialidad }}</td>
                             <td>{{ turno.estado }}</td>
                             <td class="text-center">
-                                <button
-                                    *ngIf="turno.estado.trim().toLowerCase() === 'confirmado' || turno.estado.trim().toLowerCase() === 'pendiente'"
-                                    class="btn btn-danger btn-sm py-0"
-                                    (click)="cancelarTurno(turno)">
-                                    Cancelar turno
-                                </button>
+                                <div class="turno-acciones">
+                                    <button type="button" *ngIf="permiteReprogramar(turno)" class="turno-accion turno-editar"
+                                        [disabled]="guardandoTurno" (click)="iniciarReprogramacion(turno)">Reprogramar</button>
+                                    <button type="button"
+                                        *ngIf="turno.estado.trim().toLowerCase() === 'confirmado' || turno.estado.trim().toLowerCase() === 'pendiente'"
+                                        class="turno-accion turno-cancelar"
+                                        [disabled]="guardandoTurno || !!turnoAReprogramar" (click)="cancelarTurno(turno)">Cancelar turno</button>
+                                </div>
                             </td>
                         </tr>
                     </tbody>
@@ -192,6 +221,7 @@
         <!-- Mensaje de éxito con animación -->
         <div class="success-message" [ngClass]="{ 'show': mostrarMensajeExito, 'hidden': !mostrarMensajeExito }">
             <h2>Turno guardado con éxito</h2>
+            <p *ngIf="!comprobanteEnviado">El turno quedó reservado. No se pudo enviar el comprobante por correo.</p>
             <button (click)="regresar()">Regresar</button>
         </div>
     </main>

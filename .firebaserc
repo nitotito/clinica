@@ -1,5 +1,6 @@
 {
-  "projects": {
-    "default": "clinicanew-30bd9"
-  }
+    "projects":  {
+                     "default":  "clinicanew-30bd9",
+                     "tesis":  "clinica-salud-tesis"
+                 }
 }

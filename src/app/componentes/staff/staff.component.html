@@ -1,17 +1,35 @@
 <div class="div-to-center">
-  <div class="login-container fade-in" [class.visible]="loginVisible">
-    <h1>Iniciar Sesión</h1>
+  <div class="login-container">
+    <h1>Iniciar sesión</h1>
 
     <form [formGroup]="loginForm" (ngSubmit)="onLogin()">
-  <div class="radio-group">
-    <label><input type="radio" formControlName="tipoUsuario" value="medico"> Médico</label>
-    <label><input type="radio" formControlName="tipoUsuario" value="administrativo"> Administrador</label>
-  </div>
+      <fieldset class="radio-group">
+        <legend>Perfil</legend>
+        <div class="radio-options">
+          <label><input type="radio" formControlName="tipoUsuario" value="medico"> Médico</label>
+          <label><input type="radio" formControlName="tipoUsuario" value="administrativo"> Administrador</label>
+        </div>
+      </fieldset>
 
-  <input type="text" formControlName="dni" placeholder="DNI">
-  <input type="password" formControlName="password" placeholder="Contraseña">
+      <div class="field">
+        <label for="staff-dni">DNI</label>
+        <input id="staff-dni" type="text" inputmode="numeric" autocomplete="username" formControlName="dni">
+      </div>
 
-  <button type="submit">Ingresar</button>
-</form>
+      <div class="field">
+        <label for="staff-password">Contraseña</label>
+        <app-password-field inputId="staff-password" [(visible)]="passwordVisible">
+          <input id="staff-password" [type]="passwordVisible ? 'text' : 'password'"
+            autocomplete="current-password" formControlName="password">
+        </app-password-field>
+      </div>
+
+      @if (loginError) {
+        <p class="field-error" role="alert">{{ loginError }}</p>
+      }
+      <button class="primary-button" type="submit" [disabled]="isLoading">
+        {{ isLoading ? 'Ingresando…' : 'Ingresar' }}
+      </button>
+    </form>
   </div>
 </div>

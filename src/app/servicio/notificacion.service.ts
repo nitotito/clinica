@@ -7,6 +7,7 @@ import { BehaviorSubject } from 'rxjs';
 export class NotificacionService {
   private _mensaje = new BehaviorSubject<{ tipo: 'success' | 'error', texto: string } | null>(null);
   mensaje$ = this._mensaje.asObservable();
+  private temporizador?: ReturnType<typeof setTimeout>;
 
   mostrarExito(texto: string) {
     console.log('Notificación EXITO:', texto);
@@ -21,6 +22,7 @@ export class NotificacionService {
   }
 
   private autoOcultar() {
-    setTimeout(() => this._mensaje.next(null), 3000); // 3s y se oculta
+    clearTimeout(this.temporizador);
+    this.temporizador = setTimeout(() => this._mensaje.next(null), 3000);
   }
 }

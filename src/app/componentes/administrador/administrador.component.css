@@ -829,3 +829,36 @@ form button:active {
         justify-content: space-between;
     }
 }
+ 
+.admin-section .field-guide {
+  margin-bottom: .75rem;
+  color: #52645a;
+  font-size: .875rem;
+}
+
+.admin-section .required-mark {
+  color: #a12833;
+}
+
+.admin-section .optional-mark {
+  color: #52645a;
+  font-size: .875em;
+  font-weight: normal;
+}
+
+.admin-section form {
+  width: min(100%, 30rem);
+}
+
+.admin-section .form-group input,
+.admin-section app-password-field {
+  width: 80%;
+  margin: 0 auto;
+}
+
+.admin-section app-password-field input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding-inline-end: 3rem;
+}

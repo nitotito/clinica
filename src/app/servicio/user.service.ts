@@ -1,3 +1,4 @@
+import { environment } from '../../environments/environment';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -8,11 +9,8 @@ import { Medico } from '../entidades/Medico';
   providedIn: 'root'
 })
 export class UserService {
-  //private APIURL: string = "https://nitotito-clienteapi.mdbgo.io";
-  // private APIURL = 'http://localhost:3000'; 
-  //Nuevo servicio en JAVA
 
-   private APIURL: string = "http://localhost:8080";
+  private readonly APIURL = environment.apiUrl;
 
   constructor(private http: HttpClient) {}
 

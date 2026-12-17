@@ -24,9 +24,10 @@
   
   /* Carousel */
   .carousel-inner {
-    height: 500px; /* Ajusta la altura según tus necesidades */
+    height: clamp(220px, 42vw, 500px);
   }
   
+  .carousel-inner .carousel-item,
   .carousel-inner img {
     object-fit: cover;
     height: 100%;

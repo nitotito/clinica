@@ -1,7 +1,9 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, AfterViewInit } from '@angular/core';
 import { ngxCsv } from 'ngx-csv';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ConsultasBackServiceService } from '../../servicio/consultas-back-service.service';
 import { Medico } from '../../entidades/Medico';
@@ -33,13 +35,21 @@ export class MedicoComponent implements AfterViewInit {
   showTurnosList = false;
   turno: any;
   turnos: any[] = [];
+  fechaTurnos = '';
+
+  get turnosVisibles(): any[] {
+    return this.fechaTurnos ? this.turnos.filter(turno => turno.fecha === this.fechaTurnos) : this.turnos;
+  }
   usuario: any;
   isModalOpen = false;
   opcionSeleccionada = '';
   turnoSeleccionado: any = null;
   isLoading: boolean = false;
   mostrarHistorial: boolean = false;
-  historialTurnos: any[] = []; 
+  historialTurnos: any[] = [];
+  cargandoHistorial = false;
+  errorHistorial = '';
+  sesionHistorialVencida = false;
   mostrarTurnosPaciente: boolean = false;
   mostrarModal: boolean = false;
   observaciones: string = '';
@@ -167,8 +177,9 @@ export class MedicoComponent implements AfterViewInit {
 
   // Método para generar y descargar el CSV
   generarCSV() {
-    if (this.turnos.length > 0) {
-      const csvData = this.turnos.map(turno => ({
+    const turnos = this.turnosVisibles;
+    if (turnos.length > 0) {
+      const csvData = turnos.map(turno => ({
         DNI: turno.dniPaciente || '',
         Nombre: turno.paciente || '',
         Fecha: turno.fecha || '',
@@ -183,7 +194,7 @@ export class MedicoComponent implements AfterViewInit {
         decimalseparator: '.',
         showLabels: true,
         showTitle: true,
-        title: 'Lista de Turnos para el Medico: ' + this.turnos[0].medico,
+        title: 'Lista de Turnos para el Medico: ' + turnos[0].medico,
         useBom: true,
         headers: ["DNI", "Nombre", "Fecha", "Hora", "Estado"]
       };
@@ -224,28 +235,36 @@ export class MedicoComponent implements AfterViewInit {
   }
 }
 
-  mostrarHistorialTurnosMed() {
-    this.mostrarHistorial = true; 
+  mostrarHistorialTurnosMed(): void {
+    this.mostrarHistorial = true;
     this.showDisponibilidadForm = false;
     this.showTurnosList = false;
-    const userData = sessionStorage.getItem('user');
+    if (this.cargandoHistorial) return;
 
-    if (userData) {
-        const usuario = JSON.parse(userData);
-        const medicoId = usuario.id; 
-        console.log("medicoid :", medicoId);
-        // Llama al servicio para obtener el historial de turnos del médico
-        this.consultaBackApi.getHistorialTurnosMed(medicoId).subscribe(
-            (response) => {
-                this.historialTurnos = response; // Guarda el historial obtenido
-                console.log("hitorial turnos : ",this.historialTurnos);
-            },
-            (error) => {
-                console.error('Error al obtener el historial de turnos:', error);
-            }
-        );
-    }
-}
+    this.historialTurnos = [];
+    this.errorHistorial = '';
+    this.sesionHistorialVencida = !this.usuario?.id;
+    if (this.sesionHistorialVencida) return;
+
+    this.cargandoHistorial = true;
+    this.consultaBackApi.getHistorialTurnosMed(this.usuario.id)
+      .pipe(finalize(() => this.cargandoHistorial = false))
+      .subscribe({
+        next: response => this.historialTurnos = response,
+        error: (error: HttpErrorResponse) => {
+          if (error.status === 401) {
+            this.sesionHistorialVencida = true;
+          } else {
+            this.errorHistorial = 'No se pudo cargar el historial.';
+          }
+        }
+      });
+  }
+
+  volverAIngresar(): void {
+    sessionStorage.removeItem('user');
+    void this.router.navigateByUrl('/staff');
+  }
 
 mostrarObservaciones(turno: any) {
   this.turno = turno;

@@ -2,54 +2,78 @@
   <div class="login-container perfil fade-in">
     <h2>Completá tus datos</h2>
     <div class="form-container">
-      <form (ngSubmit)="registraUsuario()" #form="ngForm">
-        
-        <input type="text" name="nombre" [(ngModel)]="usuario.nombre" placeholder="Nombre" required>
-        <input type="text" name="apellido" [(ngModel)]="usuario.apellido" placeholder="Apellido" required>
-        <input type="text" name="dni" [(ngModel)]="usuario.dni" placeholder="DNI" required>
+      <form (ngSubmit)="registraUsuario()">
+        <p class="field-guide"><span class="required-mark" aria-hidden="true">*</span> Campos obligatorios</p>
 
-        <input *ngIf="validar != 'admin'" type="tel" name="telefono" [(ngModel)]="usuario.telefono" placeholder="Teléfono" required>
-        <input *ngIf="validar != 'admin'" type="password" name="contrasena" [(ngModel)]="usuario.contra" placeholder="Contraseña" required>
-        <input *ngIf="validar != 'admin'" type="password" name="confirmar_contrasena" [(ngModel)]="confirmacontra" placeholder="Confirmar Contraseña" required>
-        <input type="email" name="email" [(ngModel)]="usuario.email" placeholder="E-mail" required>
-        <input type="email" name="confirmar_email" [(ngModel)]="confirmaemail" placeholder="Confirmar E-mail" required>
+        <div class="registration-field">
+          <label for="registro-nombre">Nombre <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="registro-nombre" type="text" name="nombre" autocomplete="given-name" [(ngModel)]="usuario.nombre" required>
+        </div>
+        <div class="registration-field">
+          <label for="registro-apellido">Apellido <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="registro-apellido" type="text" name="apellido" autocomplete="family-name" [(ngModel)]="usuario.apellido" required>
+        </div>
+        <div class="registration-field">
+          <label for="registro-dni">DNI <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="registro-dni" type="text" name="dni" inputmode="numeric" [(ngModel)]="usuario.dni" required>
+        </div>
+        <div *ngIf="validar != 'admin'" class="registration-field">
+          <label for="registro-telefono">Teléfono <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="registro-telefono" type="tel" name="telefono" autocomplete="tel" [(ngModel)]="usuario.telefono" required>
+        </div>
+        <div *ngIf="validar != 'admin'" class="registration-field">
+          <label for="registration-password">Contraseña <span class="required-mark" aria-hidden="true">*</span></label>
+          <app-password-field #registrationPassword inputId="registration-password">
+            <input id="registration-password" [type]="registrationPassword.visible() ? 'text' : 'password'"
+              name="contrasena" autocomplete="new-password" [(ngModel)]="usuario.contra" required>
+          </app-password-field>
+        </div>
+        <div *ngIf="validar != 'admin'" class="registration-field">
+          <label for="registration-confirm-password">Confirmar contraseña <span class="required-mark" aria-hidden="true">*</span></label>
+          <app-password-field #confirmPassword inputId="registration-confirm-password" fieldLabel="contraseña de confirmación">
+            <input id="registration-confirm-password" [type]="confirmPassword.visible() ? 'text' : 'password'"
+              name="confirmar_contrasena" autocomplete="new-password" [(ngModel)]="confirmacontra" required>
+          </app-password-field>
+        </div>
+        <div class="registration-field">
+          <label for="registro-email">Correo electrónico <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="registro-email" type="email" name="email" autocomplete="email" [(ngModel)]="usuario.email" required>
+        </div>
+        <div class="registration-field">
+          <label for="registro-confirmar-email">Confirmar correo electrónico <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="registro-confirmar-email" type="email" name="confirmar_email" [(ngModel)]="confirmaemail" required>
+        </div>
 
-        <!-- ✅ Nueva sección: Titular existente -->
-        <div class="titular-section">
-          <label>¿Ya existe un titular?</label>
-
-          <!-- Radios juntos -->
+        <fieldset class="titular-section">
+          <legend>¿Ya existe un titular?</legend>
           <div class="opciones">
             <input type="radio" id="titularNo" name="tieneTitular" [(ngModel)]="tieneTitular" [value]="false">
             <label for="titularNo">No</label>
-
             <input type="radio" id="titularSi" name="tieneTitular" [(ngModel)]="tieneTitular" [value]="true">
             <label for="titularSi">Sí</label>
           </div>
 
-          <!-- Si tiene titular, mostrar datos -->
           <div *ngIf="tieneTitular" class="datos-titular">
-            <input type="text" name="dniTitular" [(ngModel)]="dniTitular"
-                  (blur)="verificarTitular()" placeholder="DNI del titular" required>
+            <div class="registration-field">
+              <label for="registro-dni-titular">DNI del titular <span class="required-mark" aria-hidden="true">*</span></label>
+              <input id="registro-dni-titular" type="text" inputmode="numeric" name="dniTitular" [(ngModel)]="dniTitular"
+                (ngModelChange)="dniTitularValido = null" (blur)="verificarTitular()" required>
+              <small *ngIf="dniTitularValido === true" class="text-success" role="status">Titular encontrado</small>
+              <small *ngIf="dniTitularValido === false" class="text-danger" role="status">No se encontró ningún titular con ese DNI</small>
+            </div>
 
-            <!-- mensaje de estado -->
-            <small *ngIf="dniTitularValido === true" class="text-success">
-              ✅ Titular encontrado
-            </small>
-            <small *ngIf="dniTitularValido === false" class="text-danger">
-              ❌ No se encontró ningún titular con ese DNI
-            </small>
-
-            <label>Parentesco</label>
-            <select name="parentesco" [(ngModel)]="usuario.parentesco" required>
-              <option value="">Seleccione...</option>
-              <option value="conyuge">Cónyuge</option>
-              <option value="conviviente">Conviviente</option>
-              <option value="hijo_menor">Hijo (hasta 21 años)</option>
-              <option value="hijo_mayor">Hijo (desde 22 años)</option>
-            </select>
+            <div class="registration-field">
+              <label for="registro-parentesco">Parentesco <span class="required-mark" aria-hidden="true">*</span></label>
+              <select id="registro-parentesco" name="parentesco" [(ngModel)]="usuario.parentesco" required>
+                <option value="">Seleccioná un parentesco</option>
+                <option value="conyuge">Cónyuge</option>
+                <option value="conviviente">Conviviente</option>
+                <option value="hijo_menor">Hijo (hasta 21 años)</option>
+                <option value="hijo_mayor">Hijo (desde 22 años)</option>
+              </select>
+            </div>
           </div>
-        </div>
+        </fieldset>
 
         <button *ngIf="validar != 'admin'" type="submit" [disabled]="tieneTitular && dniTitularValido === false">
           REGISTRATE

@@ -601,3 +601,57 @@ li {
 .no-click td {
     pointer-events: none;
 }
+
+.turno-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .4rem;
+}
+
+.turno-acciones .turno-accion {
+  min-height: 2.25rem;
+  padding: .3rem .65rem;
+  border: 1px solid #aebfb5;
+  border-radius: .45rem;
+  background: #fff;
+  color: #205d42;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease;
+  transform: none;
+}
+
+.turno-acciones .turno-editar:hover:not(:disabled) {
+  background: #edf6f0;
+  border-color: #609277;
+}
+
+.turno-acciones .turno-cancelar {
+  border-color: #e2c2c3;
+  color: #902b35;
+}
+
+.turno-acciones .turno-cancelar:hover:not(:disabled) {
+  background: #fff2f2;
+  border-color: #b75f64;
+}
+
+.turno-acciones .turno-accion:focus-visible {
+  outline: 2px solid #1859a0;
+  outline-offset: 2px;
+}
+
+.turno-acciones .turno-accion:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .turno-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

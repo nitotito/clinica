@@ -1,138 +1,107 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit  } from '@angular/core';
-import { FormsModule,FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { RouterModule,Router } from '@angular/router';
-import { loginUser } from '../../entidades/loginUser';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterModule } from '@angular/router';
+import { finalize } from 'rxjs';
 import { ConsultasBackServiceService } from '../../servicio/consultas-back-service.service';
-import { Usuario } from '../../entidades/Usuario';
-//import { error } from 'console';
-import { dataToken } from '../../entidades/loginResponse';
-import { ReactiveFormsModule } from '@angular/forms';
 import { NotificacionService } from '../../servicio/notificacion.service';
 
+import { PasswordFieldComponent } from '../password-field/password-field.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule, CommonModule, RouterModule,ReactiveFormsModule],
+  imports: [PasswordFieldComponent, CommonModule, RouterModule, ReactiveFormsModule],
   templateUrl: './login.component.html',
   styleUrl: './login.component.css'
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly api = inject(ConsultasBackServiceService);
+  private readonly router = inject(Router);
+  private readonly notifications = inject(NotificacionService);
 
-  loginForm!: FormGroup;
-  isLoading: boolean = false;
-  public usuarioEncontrado = true; 
+  readonly loginForm = this.fb.nonNullable.group({
+    dni: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', Validators.required]
+  });
+  readonly recoveryForm = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]]
+  });
 
-  public usuario:Usuario={ 
-    id:null,
-    tipoUsuario:'',
-      email:'', 
-      dni:null, 
-      nombre:'',
-      apellido:'',
-      telefono:null,
-      contra:'',
-      especialidad:'',
-      credencial:'',
-      matricula:'',
-      avatar:'',
-      dniTitular: 0,
-    parentesco: ''
- }
+  passwordVisible = false;
+  isLoading = false;
+  isRecovering = false;
+  loginError = '';
+  recoveryError = '';
+  recoverySent = false;
 
-  loginUsuario: loginUser = {
-    id: null,
-    dni: null,
-    contra: '',
-    tipoUsuario:'Paciente',
-    habilitacion:'',
-    nombre:'',
-  }
+  login(): void {
+    if (this.isLoading) return;
 
-  constructor(private consultaBackApi: ConsultasBackServiceService ,private root:Router, private fb: FormBuilder, private notifService: NotificacionService) {  // INSTANCIO MI CLASE DE BACK PARA TODOS LOS OOPERADORES
-  }
+    this.loginError = '';
+    if (this.loginForm.invalid) {
+      this.loginForm.markAllAsTouched();
+      return;
+    }
 
-  ngOnInit(): void {
-    this.loginForm = this.fb.group({
-      dni: ['', [Validators.required, Validators.minLength(8)]],
-      password: ['', [Validators.required]],
-      tipoUsuario: ['Paciente']
-    });
-  }
-
-  public login(){
-    this.isLoading = true; 
-    if(this.loginForm.valid){
-      this.loginUsuario.dni = this.loginForm.value.dni;
-      this.loginUsuario.contra = this.loginForm.value.password;
-      this.loginUsuario.tipoUsuario = this.loginForm.value.tipoUsuario;
-      console.log("tipo usuario :", this.loginUsuario.tipoUsuario);
-      console.log("valor de isloading: ", this.isLoading);
-      this.consultaBackApi.login(this.loginUsuario).subscribe({
-        next: (consultausuario: loginUser[]) => {
-          if (!consultausuario || consultausuario.length === 0 || !consultausuario[0]?.dni) {
-            console.log("Usuario inexistente");
-            this.usuarioEncontrado = false;
-            this.notifService.mostrarError("Usuario inexistente");
+    const { dni, password } = this.loginForm.getRawValue();
+    const tipoUsuario = 'Paciente';
+    this.passwordVisible = false;
+    this.isLoading = true;
+    this.api.login({ dni, contra: password, tipoUsuario })
+      .pipe(finalize(() => this.isLoading = false))
+      .subscribe({
+        next: users => {
+          const user = users?.[0];
+          if (!user?.dni) {
+            this.loginError = 'El DNI o la contraseña son incorrectos.';
             return;
           }
 
-          const user = consultausuario[0];
-          console.log("Usuario encontrado:", user);
-
-          this.loginUsuario.id = user.id;
-          this.loginUsuario.nombre = user.nombre;
-          sessionStorage.setItem('user', JSON.stringify(this.loginUsuario));
-          this.notifService.mostrarExito("Ingreso exitoso");
-          this.root.navigateByUrl("/afiliado");
+          this.loginForm.controls.password.reset();
+          sessionStorage.setItem('user', JSON.stringify({
+            id: user.id,
+            dni: user.dni,
+            nombre: user.nombre,
+            tipoUsuario,
+            sessionToken: user.sessionToken
+          }));
+          this.notifications.mostrarExito('Ingreso exitoso');
+          void this.router.navigateByUrl('/afiliado');
         },
-        error: err => {
-          console.error("Error en login:", err);
-          this.notifService.mostrarError("Usuario inexistente");
-          this.usuarioEncontrado = false;
+        error: (error: HttpErrorResponse) => {
+          this.loginError = [400, 401, 404].includes(error.status)
+            ? 'El DNI o la contraseña son incorrectos.'
+            : 'No pudimos iniciar sesión en este momento. Intentá de nuevo.';
         }
       });
-        
-      setTimeout(() => {
-        this.isLoading = false; 
-      }, 400); 
-    }else{ 
-      this.isLoading = false; 
-      this.markFormGroupTouched(this.loginForm);
-    }
   }
 
-  openForgotPassword() {
-    const email = prompt("Ingrese su correo para recuperar la contraseña");
+  recoverPassword(): void {
+    if (this.isRecovering) return;
 
-    if (email) {
-      this.consultaBackApi.forgotPassword(email).subscribe({
-        next: (res) => {
-          this.notifService.mostrarExito("Recibirás un correo con las instrucciones.");
+    this.recoveryError = '';
+    this.recoverySent = false;
+    const email = this.recoveryForm.controls.email;
+    email.setValue(email.value.trim());
+    if (this.recoveryForm.invalid) {
+      this.recoveryForm.markAllAsTouched();
+      return;
+    }
+
+    this.isRecovering = true;
+    this.api.forgotPassword(email.value)
+      .pipe(finalize(() => this.isRecovering = false))
+      .subscribe({
+        next: () => {
+          this.recoveryForm.reset();
+          this.recoverySent = true;
         },
-        error: (err) => {
-          console.error("Error en recuperación:", err);
-          this.notifService.mostrarError("Hubo un error, intente más tarde");
+        error: () => {
+          this.recoveryError = 'No pudimos procesar la solicitud. Revisá el correo e intentá de nuevo.';
         }
       });
-    }
-  }
-
-
-  private markFormGroupTouched(formGroup: FormGroup) {
-    (Object as any).values(formGroup.controls).forEach((control: FormGroup<any>) => {
-      control.markAsTouched();
-
-      if (control.controls) {
-        this.markFormGroupTouched(control);
-      }
-    });
-  }
-  ngAfterViewInit() {
-    setTimeout(() => {
-        const perfilElement = document.querySelector('.perfil');
-        perfilElement?.classList.add('visible');
-    }, 100); // Espera 100ms para asegurar que el elemento esté en el DOM
   }
 }

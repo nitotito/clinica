@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { ConsultasBackServiceService } from '../../servicio/consultas-back-service.service';
 import { RouterModule } from '@angular/router';
 import { LoginComponent } from '../login/login.component';
 import { PrincipalComponent } from '../principal/principal.component';
@@ -14,6 +15,7 @@ import { loginUser } from '../../entidades/loginUser';
   styleUrl: './menu.component.css'
 })
 export class MenuComponent {
+  constructor(private readonly api: ConsultasBackServiceService) {}
 
   public ret:boolean = false;
 
@@ -34,10 +36,11 @@ export class MenuComponent {
     }
     
    // console.log(" content : " + !!accessToken);
-    return !!accessToken;
+    return !!accessToken && !!this.user.sessionToken;
   }
 
  public cerrarSesion(): void {
+    this.api.logout().subscribe({ error: () => {} });
     sessionStorage.removeItem('user');
     console.log("this : " + sessionStorage.getItem('user'));
   }

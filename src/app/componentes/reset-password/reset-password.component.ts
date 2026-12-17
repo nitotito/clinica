@@ -1,3 +1,4 @@
+import { environment } from '../../../environments/environment';
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -50,7 +51,7 @@ export class ResetPasswordComponent {
     return;
   }
 
-    this.http.post(`http://localhost:8080/auth/reset-password?token=${this.token}`, { password: this.password })
+    this.http.post(`${environment.apiUrl}/auth/reset-password?token=${this.token}`, { password: this.password })
       .subscribe({
         next: () => {
           this.notifService.mostrarExito('Contraseña actualizada con exito');

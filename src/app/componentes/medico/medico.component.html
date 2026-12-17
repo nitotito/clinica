@@ -13,7 +13,12 @@
     <!-- SECCIÓN TURNOS PACIENTES -->
     <div class="table-responsive" *ngIf="showTurnosList" @fadeInOut>
       <h2 class="col-6">Lista de Turnos</h2>
-      <button (click)="generarCSV()" @fadeInOut>Exportar a CSV</button>
+      <div class="filtro-turnos">
+        <label for="fecha-turnos">Filtrar por fecha</label>
+        <input id="fecha-turnos" type="date" [(ngModel)]="fechaTurnos">
+        <button type="button" *ngIf="fechaTurnos" (click)="fechaTurnos = ''">Ver todos</button>
+        <button type="button" (click)="generarCSV()" [disabled]="!turnosVisibles.length">Exportar a CSV</button>
+      </div>
 
       <table class="table table-striped" @fadeInOut>
         <thead>
@@ -27,7 +32,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let turno of turnos" @fadeInOut>
+          <tr *ngFor="let turno of turnosVisibles" @fadeInOut>
             <td>{{ turno.paciente }}</td>
             <td>{{ turno.dniPaciente }}</td>
             <td>{{ turno.fecha }}</td>
@@ -36,6 +41,9 @@
             <td>
               <button (click)="openModal(turno)" @fadeInOut>Seleccionar</button>
             </td>
+          </tr>
+          <tr *ngIf="!isLoading && !turnosVisibles.length">
+            <td colspan="6" class="text-center">No hay turnos para mostrar.</td>
           </tr>
         </tbody>
       </table>
@@ -70,9 +78,20 @@
     <!-- SECCIÓN HISTORIAL -->
     <div *ngIf="mostrarHistorial" @fadeInOut>
       <h2>Historial de Turnos</h2>
-      <h5>Seleccione un turno para ver las observaciones</h5>
+      <p *ngIf="cargandoHistorial" role="status">Cargando historial…</p>
+      <div *ngIf="sesionHistorialVencida">
+        <p role="alert">La sesión venció. Volvé a ingresar para ver el historial.</p>
+        <button type="button" (click)="volverAIngresar()">Volver a ingresar</button>
+      </div>
+      <div *ngIf="errorHistorial">
+        <p role="alert">{{ errorHistorial }}</p>
+        <button type="button" (click)="mostrarHistorialTurnosMed()">Reintentar</button>
+      </div>
+      <p *ngIf="!cargandoHistorial && !sesionHistorialVencida && !errorHistorial && !historialTurnos.length"
+        role="status">Todavía no tenés turnos en el historial.</p>
+      <h5 *ngIf="historialTurnos.length">Seleccioná un turno para ver las observaciones</h5>
 
-      <table class="historial-table" @fadeInOut>
+      <table *ngIf="historialTurnos.length" class="historial-table" @fadeInOut>
         <thead>
           <tr>
             <th>Fecha</th>

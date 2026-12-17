@@ -77,6 +77,10 @@ h2 {
   width: 100%;
 }
 
+.form-container app-password-field input {
+  display: block;
+  padding-inline-end: 3rem;
+}
 .form-container input[type="radio"] {
     width: 10%;
 }
@@ -138,13 +142,6 @@ button:hover {
   color: #444;
 }
 
-.titular-section div {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 15px;
-  margin-bottom: 10px;
-}
 
 
 
@@ -245,16 +242,36 @@ small.text-success {
 
 }
 
-/* --- Campos del titular --- */
-.titular-section .datos-titular {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: center;
+.field-guide {
+  text-align: left;
+  color: #52645a;
+  font-size: .875rem;
 }
 
-.titular-section .datos-titular input,
-.titular-section .datos-titular select {
-  width: 90%;
-  max-width: 300px;
+.required-mark {
+  color: #a12833;
+}
+
+.registration-field {
+  text-align: left;
+}
+
+.registration-field label {
+  display: block;
+  margin: 0 0 .3rem;
+  font-size: .875rem;
+  font-weight: 600;
+  color: #31463a;
+}
+
+.titular-section legend {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #31463a;
+}
+
+.datos-titular {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
 }

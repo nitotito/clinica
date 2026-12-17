@@ -9,6 +9,11 @@ import { Router } from '@angular/router';
 import { Turno } from '../../entidades/Turno';
 import { NotificacionService } from '../../servicio/notificacion.service';
 
+type TurnoParaReprogramar = Pick<Turno, 'estado' | 'fecha' | 'hora' | 'especialidad'> & {
+  idTurno: number;
+  idMedico: number;
+};
+
 @Component({
   selector: 'app-afiliado',
   standalone: true,
@@ -21,16 +26,23 @@ export class AfiliadoComponent {
   especialidades!: string[];
   especialidadesVisible: boolean = false;
   especialidadSeleccionada: string | null = null;
-  disponibilidad!: Disponibilidad;
-  horasDisponibles!: string[];
+  disponibilidad: Disponibilidad | null = null;
+  medicosDisponibles: Medico[] = [];
+  opcionesDisponibilidad: { horario: Disponibilidad; nombre: string }[] = [];
+  cargandoDisponibilidad = false;
+  cargandoHorarios = false;
+  guardandoTurno = false;
+  turnoAReprogramar: TurnoParaReprogramar | null = null;
+  horariosReprogramacion: Disponibilidad[] = [];
+  mensajeReprogramacion = '';
+  private consultaHorarios = 0;
+  comprobanteEnviado = true;
   selectedDate: string | null = null;
   selectedHour: string | null = null; 
-  availableDays: Date[] = []; 
   availableHours: string[] = []; 
   minDate!: string;
   maxDate!: string;
   nombrePaciente: string | null = '';
-  hoursTuno: any[] = [];
   mostrarMensajeExito: boolean = false; 
   mostrarHistorial: boolean = false; 
   historialTurnos: any[] = []; 
@@ -64,10 +76,11 @@ export class AfiliadoComponent {
 
   // Formatear la fecha como yyyy-mm-dd para usar en min y max
   formatDate(date: Date): string {
-    return date.toISOString().split('T')[0];
+    return date.toLocaleDateString('sv-SE');
   }
 
   mostrarEspecialidades() {
+    this.cerrarReprogramacion();
     console.log("this 1")
     this.clearVariablesPaciente();
     this.especialidadesVisible = true;
@@ -78,163 +91,92 @@ export class AfiliadoComponent {
     this.getMedicos();
   }
 
-  getMedicos() {  // busco medicos  y parseo la especialidad
-    this.consultaBackApi.getMedicos().subscribe((medicos: Medico[]) => {
-      console.log("daskdoaskdoasdkoasodkasodasokdoaskdoka: ", medicos)
-      this.especialidades = medicos
-      .filter(medico =>  medico.habilitacion)
-      .map(medico => medico.especialidad);
+  getMedicos() {
+    this.consultaBackApi.getMedicos().subscribe({
+      next: (medicos: Medico[]) => {
+        this.medicosDisponibles = medicos.filter(medico => medico.habilitacion);
+        this.especialidades = [...new Set(this.medicosDisponibles.map(medico => medico.especialidad))];
+      },
+      error: () => this.notifService.mostrarError('No se pudieron cargar las especialidades.')
     });
   }
 
-  handleSelect(option: string) {
-    this.inputValue = option; // Actualiza el input con la opción seleccionada
-    this.especialidadSeleccionada = option; // Guarda la especialidad seleccionada
-    this.getAvailability(option);
-  }
-
-  getAvailability(especialidad: string) {
-    this.consultaBackApi.getAvailability(especialidad).subscribe((disponibilidad: Disponibilidad[]) => {
-      console.log("disponibilidad :",  disponibilidad[0])
-      this.disponibilidad = disponibilidad[0]; // Actualiza la lista de disponibilidad
-      
-    });
-  }
-
-  procesarDisponibilidad(disponibilidad: Disponibilidad) {
-    console.log("Disponibilidad recibida:", disponibilidad);  // Agrega esto para ver toda la respuesta
-    if (disponibilidad && disponibilidad.dias) {
-      const daysOfWeek = String(disponibilidad.dias).split(',');
-      console.log(`daysOfWeek: ${daysOfWeek}`);
-      console.log("horas disponibles: ", disponibilidad.desde, " hasta " , disponibilidad.hasta)
-      const hoursDoctor = this.generarHorasDisponibles(disponibilidad.desde, disponibilidad.hasta);
-      const medicoId = this.disponibilidad.id_medico; 
-      const diaSelect = this.selectedDate;
-
-      if (!diaSelect) {
-        console.error("La fecha seleccionada no es válida");
-        return; // Salir de la función si la fecha es nula o inválida
+  handleSelect(especialidad: string) {
+    this.inputValue = especialidad;
+    this.especialidadSeleccionada = especialidad;
+    this.opcionesDisponibilidad = [];
+    this.disponibilidad = null;
+    this.selectedDate = null;
+    this.cargandoDisponibilidad = true;
+    this.onDateSelect();
+    this.consultaBackApi.getAvailability(especialidad).subscribe({
+      next: horarios => {
+        if (this.especialidadSeleccionada !== especialidad) return;
+        this.opcionesDisponibilidad = horarios.flatMap(horario => {
+          const medico = this.medicosDisponibles.find(item => item.id === horario.id_medico);
+          return medico ? [{ horario, nombre: [medico.nombre, medico.apellido].join(' ') }] : [];
+        });
+        this.cargandoDisponibilidad = false;
+      },
+      error: () => {
+        if (this.especialidadSeleccionada !== especialidad) return;
+        this.cargandoDisponibilidad = false;
+        this.notifService.mostrarError('No se pudo cargar la disponibilidad.');
       }
-  
-      this.consultaBackApi.getHour(medicoId, diaSelect).subscribe((response) => {
-        this.hoursTuno = response.map(item => item.hora); 
-
-        const getTodayDay = (): string => {
-          const days = ['lu', 'ma', 'mi', 'ju', 'vi', 'sa', 'do'];
-          const date = new Date(String(this.selectedDate)); // Convertir la cadena de fecha a un objeto Date
-          const dayIndex = date.getDay(); // 0 es domingo, 1 es lunes, etc.
-
-          return days[dayIndex];
-        };
-        
-        console.log("daysOfWeek ", daysOfWeek);
-        console.log("getTodayDay() ", getTodayDay());
-
-        // Verificar si hoy está en la lista de días disponibles
-        if(daysOfWeek.includes(getTodayDay())) {
-          this.availableHours = this.removeDuplicates(hoursDoctor, this.hoursTuno);
-        } else {
-          this.availableHours = [];
-        }
-
-        if(this.availableHours.length == 0) {
-          this.hasAvailableHours = false;
-          
-        } else {
-          this.hasAvailableHours = true;
-        }
-
-        console.log("horas obtenidas: ", this.hoursTuno);
-        console.log("horas disponibles:", hoursDoctor);
-        console.log("horas final:", this.availableHours);
-    
-      }, (error) => {
-        console.error("Error al obtener horarios:", error);
-      });
-    } else {
-      this.notifService.mostrarError("Error al buscar disponibilidad");
-      console.error("El campo 'dias' es undefined o no existe");
-    }
-  }
-
-  removeDuplicates(array1: string[], array2: string[]): string[] {
-    // Convertir los arrays a sets
-    const set1 = new Set(array1);
-    const set2 = new Set(array2);
-
-    // Eliminar los elementos de set1 que están en set2
-    array1.forEach(item => {
-        if (set2.has(item)) {
-            set1.delete(item);
-        }
     });
-
-    // Convertir el set resultante de nuevo a array
-    return Array.from(set1);
-}
-
-/*   isHourDisabled(hour: string): boolean {
-    return this.hoursTuno.includes(hour);
-  }
- */
-  // Función para deshabilitar días no disponibles
-  disableInvalidDays(event: KeyboardEvent) {
-    const inputDate = new Date(this.selectedDate!); // hace que no tome la fecha del dia anterior a hoy 
-    this.availableDays = this.generarDiasDisponibles(["LU","JU"]); // Generamos los días del mes
-    // Verificar si la fecha seleccionada está dentro de los días disponibles
-    const isAvailable = this.availableDays.some((availableDay) => {
-      return availableDay.toDateString() === inputDate.toDateString();
-    });
-
-    if (!isAvailable) {
-      this.notifService.mostrarError('El día seleccionado no está disponible. Por favor elige otro día.');
-      event.preventDefault(); // Evitar que seleccione el día no permitido
-      this.selectedDate = null; // Reiniciar el valor
-    }
   }
 
   onDateSelect() {
-    // Lógica adicional cuando se selecciona una fecha
-    console.log(`Fecha seleccionada: ${this.selectedDate}`);
-    this.selectedHour = null; // Reiniciar la selección de hora al cambiar de día
-    this.procesarDisponibilidad(this.disponibilidad);
-  }
+    const consulta = ++this.consultaHorarios;
+    this.selectedHour = null;
+    this.availableHours = [];
+    this.hasAvailableHours = false;
+    this.cargandoHorarios = false;
+    const fecha = this.selectedDate;
+    if (!fecha || fecha < this.minDate || fecha > this.maxDate) return;
+    const dia = ['do', 'lu', 'ma', 'mi', 'ju', 'vi', 'sa'][new Date(fecha + 'T12:00:00').getDay()];
+    const horarios = this.turnoAReprogramar ? this.horariosReprogramacion :
+      (this.disponibilidad ? [this.disponibilidad] : []);
+    const franjas = horarios.filter(horario =>
+      String(horario.dias).split(',').some(valor => valor.trim().toLowerCase() === dia)
+    );
+    if (!franjas.length) return;
 
-  // Genera los días del mes que coinciden con los días de la semana disponibles
-  generarDiasDisponibles(diasDisponibles: string[]): Date[] {
-    const today = new Date();
-    const end = new Date();
-    end.setDate(today.getDate() + 30); // Rango de 30 días
-    const days: Date[] = [];
-
-    for (let day = today; day <= end; day.setDate(day.getDate() + 1)) {
-      const dayName = this.getDayName(day);
-      if (diasDisponibles.includes(dayName)) {
-        days.push(new Date(day)); // Agregamos el día disponible
+    this.cargandoHorarios = true;
+    this.consultaBackApi.getHour(franjas[0].id_medico, fecha).subscribe({
+      next: turnos => {
+        if (consulta !== this.consultaHorarios) return;
+        const ocupados = new Set(turnos.map(turno => turno.hora.padStart(5, '0')));
+        const candidatas = franjas.flatMap(franja => this.generarHorasDisponibles(franja.desde, franja.hasta));
+        this.availableHours = [...new Set(candidatas)].sort().filter(hora =>
+          !ocupados.has(hora) && (!this.turnoAReprogramar || this.instanteDelTurno(fecha, hora) > Date.now())
+        );
+        this.hasAvailableHours = this.availableHours.length > 0;
+        this.cargandoHorarios = false;
+      },
+      error: () => {
+        if (consulta !== this.consultaHorarios) return;
+        this.cargandoHorarios = false;
+        this.notifService.mostrarError('No se pudieron cargar los horarios.');
       }
+    });
+  }
+
+  generarHorasDisponibles(desde: string, hasta: string): string[] {
+    const [horaInicio, minutoInicio] = desde.split(':').map(Number);
+    const [horaFin, minutoFin] = hasta.split(':').map(Number);
+    const horas: string[] = [];
+    for (let minutos = horaInicio * 60 + minutoInicio; minutos <= horaFin * 60 + minutoFin; minutos += 60) {
+      horas.push(String(Math.floor(minutos / 60)).padStart(2, '0') + ':' + String(minutos % 60).padStart(2, '0'));
     }
-    return days;
+    return horas;
   }
 
-  // Devuelve el nombre del día de la semana (e.g., "L", "M", "X")
-  getDayName(date: Date): string {
-    const dayNames = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
-    return dayNames[date.getDay()];
-  }
-
-  // Genera las horas disponibles desde horadesde hasta horahasta
-  generarHorasDisponibles(horaDesde: string, horaHasta: string): string[] {
-    const hours: string[] = [];
-    const x = parseInt(horaDesde, 10);
-    const y = parseInt(horaHasta, 10);
-    for (let i = x; i <= y; i++) {
-      hours.push(i.toString() + ":00");
+  confirmarTurno(hour: string) {
+    if (this.turnoAReprogramar) {
+      this.confirmarReprogramacion(hour);
+      return;
     }
-    console.log(`horas: ${hours}`)
-    return hours;
-  }
-
-  confirmarTurno(hour : any) {
     console.log("Incio funcion confirmar turno");
     this.selectedHour = hour;
     if (this.selectedDate && this.selectedHour) {
@@ -256,6 +198,7 @@ export class AfiliadoComponent {
         try {
           const user = JSON.parse(myData);
           const pacienteId = user.id; 
+          if (!this.disponibilidad || this.guardandoTurno) return;
           const medicoId = this.disponibilidad.id_medico;  
           // Preparar el objeto del turno
           const turno = {
@@ -266,17 +209,20 @@ export class AfiliadoComponent {
             hora: this.selectedHour
           };
           console.log("Turno a guardar: ", turno);
-          // Llamar a la API para guardar el turno
-          this.consultaBackApi.guardarTurno(turno).subscribe((response) => {
-            console.log("Turno guardado con éxito:", response);
-            this.notifService.mostrarExito("Turno guardado con éxito."); 
-            setTimeout(() => {
-              this.especialidadesVisible = false; // Oculta el contenido
-              this.mostrarMensajeExito = true; // Muestra el mensaje de éxito
-            }, 1000); // Simulación de delay para el guardado
-
-          }, (error) => {
-              console.error("Error al guardar el turno:", error);
+          this.guardandoTurno = true;
+          this.consultaBackApi.guardarTurno(turno).subscribe({
+            next: response => {
+              this.guardandoTurno = false;
+              this.comprobanteEnviado = response.comprobanteEnviado !== false;
+              this.especialidadesVisible = false;
+              this.mostrarMensajeExito = true;
+              this.notifService.mostrarExito('Turno guardado con éxito.');
+            },
+            error: error => {
+              this.guardandoTurno = false;
+              this.notifService.mostrarError(error.error?.mensaje || 'No se pudo guardar el turno.');
+              if (error.status === 409) this.onDateSelect();
+            }
           });
         } catch (error) {
             console.error('Error al parsear el JSON:', error);
@@ -303,7 +249,6 @@ export class AfiliadoComponent {
     this.selectedDate = null; 
     this.selectedHour = null;  
     this.especialidadSeleccionada = null;
-    this.hoursTuno = []; 
     this.availableHours = []; 
     this.inputValue = ''; 
     this.especialidadesVisible = false;
@@ -311,6 +256,7 @@ export class AfiliadoComponent {
 
   //historial
   mostrarHistorialTurnos() {
+    this.cerrarReprogramacion();
     this.turnosPropios = false;
     this.mostrarHistorial = true;
     this.especialidadesVisible = false; 
@@ -401,6 +347,7 @@ export class AfiliadoComponent {
   }
 
   misTurnos(){
+    this.cerrarReprogramacion();
     this.mostrarHistorial = false;
     this.especialidadesVisible = false; 
     this.turnosPropios = true;
@@ -449,15 +396,87 @@ ngAfterViewInit() {
   }, 100); 
 }
 
+  permiteReprogramar(turno: TurnoParaReprogramar): boolean {
+    return ['PENDIENTE', 'CONFIRMADO'].includes(turno.estado?.toUpperCase()) &&
+      this.instanteDelTurno(turno.fecha, turno.hora) - Date.now() >= 48 * 60 * 60 * 1000;
+  }
+
+  private instanteDelTurno(fecha: string, hora: string): number {
+    return Date.parse(fecha + 'T' + hora.padStart(5, '0') + '-03:00');
+  }
+
+  iniciarReprogramacion(turno: TurnoParaReprogramar) {
+    if (this.guardandoTurno || !this.permiteReprogramar(turno)) return;
+    this.cerrarReprogramacion();
+    const original = { ...turno };
+    this.turnoAReprogramar = original;
+    this.cargandoDisponibilidad = true;
+    this.consultaBackApi.getAvailability(turno.especialidad).subscribe({
+      next: horarios => {
+        if (this.turnoAReprogramar !== original) return;
+        this.horariosReprogramacion = horarios.filter(horario => horario.id_medico === turno.idMedico);
+        this.cargandoDisponibilidad = false;
+      },
+      error: () => {
+        if (this.turnoAReprogramar !== original) return;
+        this.cargandoDisponibilidad = false;
+        this.mensajeReprogramacion = 'No pudimos consultar los horarios. Volvé a abrir la reprogramación para reintentar.';
+      }
+    });
+  }
+
+  cerrarReprogramacion() {
+    if (!this.turnoAReprogramar) return;
+    this.turnoAReprogramar = null;
+    this.horariosReprogramacion = [];
+    this.mensajeReprogramacion = '';
+    this.cargandoDisponibilidad = false;
+    this.selectedDate = null;
+    this.onDateSelect();
+  }
+
+  private confirmarReprogramacion(hora: string) {
+    const turno = this.turnoAReprogramar;
+    const fecha = this.selectedDate;
+    if (!turno || !fecha || this.guardandoTurno || !this.availableHours.includes(hora)) return;
+    if (!confirm('¿Reprogramar el turno para el ' + fecha + ' a las ' + hora + '?')) return;
+
+    this.guardandoTurno = true;
+    this.mensajeReprogramacion = 'Guardando el nuevo horario…';
+    this.consultaBackApi.reprogramarTurno(turno.idTurno, {
+      fechaActual: turno.fecha,
+      horaActual: turno.hora,
+      fecha,
+      hora
+    }).subscribe({
+      next: actualizado => {
+        this.guardandoTurno = false;
+        this.historialTurnos = this.historialTurnos.map(item =>
+          item.idTurno === turno.idTurno ? { ...item, ...actualizado } : item
+        );
+        this.cerrarReprogramacion();
+        this.notifService.mostrarExito('Turno reprogramado.');
+        if (actualizado.comprobanteEnviado === false) {
+          this.notifService.mostrarError('El nuevo horario quedó guardado. No se pudo enviar el comprobante por correo.');
+        }
+      },
+      error: error => {
+        this.guardandoTurno = false;
+        this.mensajeReprogramacion = error.error?.mensaje || 'No se pudo confirmar el cambio. Revisá Turnos en progreso antes de reintentar.';
+        if (error.status === 409) this.onDateSelect();
+      }
+    });
+  }
+
 cancelarTurno(turno: any) {
   if (confirm('¿Seguro que querés cancelar este turno?')) {
-    console.log("turno: ", turno)
-    this.consultaBackApi.cancelarTurno(turno.idTurno).subscribe((response) => {
-
-      turno.estado = 'Cancelado';
-    }
-    )
-    turno.estado = 'Cancelado';
+    this.consultaBackApi.cancelarTurno(turno.idTurno).subscribe({
+      next: () => {
+        turno.estado = 'CANCELADO';
+        this.notifService.mostrarExito('Turno cancelado.');
+      },
+      error: error => this.notifService.mostrarError(error.error?.mensaje || 'No se pudo cancelar el turno.')
+    });
   }
 }
 

@@ -1,111 +1,83 @@
-import { CommonModule } from '@angular/common';
-import { Component , OnInit} from '@angular/core';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterModule,Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
 import { ConsultasBackServiceService } from '../../servicio/consultas-back-service.service';
-import { loginUser } from '../../entidades/loginUser';
-import { Usuario } from '../../entidades/Usuario';
-import { NotificacionService } from '../../servicio/notificacion.service';
+import { PasswordFieldComponent } from '../password-field/password-field.component';
 
 @Component({
   selector: 'app-staff',
   standalone: true,
-  imports: [CommonModule, RouterModule,ReactiveFormsModule],
+  imports: [PasswordFieldComponent, ReactiveFormsModule],
   templateUrl: './staff.component.html',
   styleUrl: './staff.component.scss'
 })
-export class StaffComponent implements OnInit {
-   loginForm!: FormGroup;
-   loginVisible = false;
-  isLoading: boolean = false;
-  public usuarioEncontrado = true; 
+export class StaffComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly api = inject(ConsultasBackServiceService);
+  private readonly router = inject(Router);
+  private readonly invalidCredentials = 'El DNI, la contraseña o el perfil seleccionado son incorrectos.';
+  private readonly doctorNotEnabled = 'Tu perfil médico todavía no está habilitado. Contactá a recepción para que lo habiliten.';
 
-  public usuario:Usuario={ 
-      id:null,
-      tipoUsuario:'',
-      email:'', 
-      dni:null, 
-      nombre:'',
-      apellido:'',
-      telefono:null,
-      contra:'',
-      especialidad:'',
-      credencial:'',
-      matricula:'',
-      avatar:'',
-      dniTitular: 0,
-      parentesco: ''
-   }
+  readonly loginForm = this.fb.nonNullable.group({
+    dni: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', Validators.required],
+    tipoUsuario: ['', Validators.required]
+  });
 
-  loginUsuario: loginUser = {
-      id: null,
-      dni: null,
-      contra: '',
-      tipoUsuario:'',
-      habilitacion:'',
-      nombre:'',
+  passwordVisible = false;
+  isLoading = false;
+  loginError = '';
+
+  onLogin(): void {
+    if (this.isLoading) return;
+
+    if (this.loginForm.invalid) {
+      this.loginError = 'Seleccioná tu perfil e ingresá un DNI de al menos 8 dígitos y tu contraseña.';
+      return;
     }
 
-  constructor(private root: Router , private consultaBackApi: ConsultasBackServiceService, private fb: FormBuilder, private notifService: NotificacionService) {}
-
- ngOnInit(): void {
-     this.loginForm = this.fb.group({
-       dni: ['', [Validators.required, Validators.minLength(8)]],
-       password: ['', [Validators.required]],
-       tipoUsuario: ['', Validators.required]
-     });
-     setTimeout(() => {
-      this.loginVisible = true;
-    }, 100);
-   }
-
-  onLogin() {
-
-    const formValue = this.loginForm.value;
-
-    this.loginUsuario.dni = formValue.dni;
-    this.loginUsuario.contra = formValue.password;
-    this.loginUsuario.tipoUsuario = formValue.tipoUsuario;
-
-     this.consultaBackApi.login(this.loginUsuario).subscribe(
-       (consultausuario:loginUser[]) =>{   
-          console.log("consulta uysuariuo : ", consultausuario);
-          if(consultausuario.length == 0 || consultausuario[0].dni == null ) {
-            this.notifService.mostrarError('Usuario inexistente');
-            console.error ("Usuario inexistente");
-            this.usuarioEncontrado = false; 
-            return; 
-          }else{ 
-           console.log("id de consulta : ", consultausuario[0])
-           this.loginUsuario.id = consultausuario[0].id;
-           this.loginUsuario.nombre = consultausuario[0].nombre;
-           this.loginUsuario.contra = consultausuario[0].contra;
-           sessionStorage.setItem('user',JSON.stringify(this.loginUsuario));
-           let tipoUser = this.loginUsuario.tipoUsuario;
-           console.log("hoal",consultausuario[0])
-
-            switch(tipoUser){
-              case "medico":
-                if(consultausuario[0].habilitacion == "false"){
-                  let email = 'administracion@ClinicaSalud.com';
-                  let subject = 'Habilitacion para turnos';
-                  let outlookUrl = `https://outlook.live.com/owa/?path=/mail/action/compose&to=${email}&subject=${encodeURIComponent(subject)}`;
-    
-                  sessionStorage.removeItem("user");
-                  this.notifService.mostrarError("Usuario no habilitado, contacte con el administrador");
-                  window.location.href = outlookUrl; 
-                }else{
-                  this.root.navigateByUrl("/medico");      
-                }  
-                break;
-              case "administrativo":
-                this.root.navigateByUrl("/admin");
-                break;
-            } 
-          } 
-          
+    this.loginError = '';
+    const { dni, password, tipoUsuario } = this.loginForm.getRawValue();
+    this.passwordVisible = false;
+    this.isLoading = true;
+    this.api.login({ dni, contra: password, tipoUsuario })
+      .pipe(finalize(() => this.isLoading = false))
+      .subscribe({
+        next: users => {
+          const user = users?.[0];
+          if (!user?.dni) {
+            this.loginError = this.invalidCredentials;
+            return;
           }
-        );
+
+          this.loginForm.controls.password.reset();
+          if (tipoUsuario === 'medico' && user.habilitacion === 'false') {
+            sessionStorage.removeItem('user');
+            this.loginError = this.doctorNotEnabled;
+            return;
+          }
+
+          sessionStorage.setItem('user', JSON.stringify({
+            id: user.id,
+            dni: user.dni,
+            nombre: user.nombre,
+            tipoUsuario,
+            sessionToken: user.sessionToken
+          }));
+          void this.router.navigateByUrl(tipoUsuario === 'medico' ? '/medico' : '/admin');
+        },
+        error: (error: HttpErrorResponse) => {
+          if (tipoUsuario === 'medico' && error.status === 403 && error.error?.mensaje === 'El profesional no está habilitado.') {
+            this.loginError = this.doctorNotEnabled;
+            return;
+          }
+
+          this.loginError = [400, 401, 404].includes(error.status)
+            ? this.invalidCredentials
+            : 'No pudimos iniciar sesión en este momento. Intentá de nuevo.';
+        }
+      });
   }
 }
-

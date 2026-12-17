@@ -8,10 +8,12 @@ import { RouterModule ,Router } from '@angular/router';
 import { loginUser } from '../../entidades/loginUser';
 import { NotificacionService } from '../../servicio/notificacion.service'; 
 
+import { PasswordFieldComponent } from '../password-field/password-field.component';
+
 @Component({
   selector: 'app-registro',
   standalone: true,
-  imports: [FormsModule, CommonModule,RouterModule],
+  imports: [PasswordFieldComponent, FormsModule, CommonModule,RouterModule],
   templateUrl: './registro.component.html',
   styleUrl: './registro.component.css'
 })
@@ -58,15 +60,15 @@ export class RegistroComponent {
 
     if (campos == true) {
       console.log("Tipo de usuario : " + this.usuario.tipoUsuario);
-      this.usuario.dniTitular = Number(this.dniTitular);
+      this.usuario.dniTitular = this.tieneTitular ? Number(this.dniTitular) : 0;
+      const { dni, contra } = this.usuario;
 
       console.log("registrando paciente");
       this.consultaBackApi.registrar(this.usuario).subscribe({
       next: (response: any) => {
         if (response.mensaje === 'ok') {
           this.notifService.mostrarExito('Registro exitoso ✅');
-          sessionStorage.setItem('user', JSON.stringify(this.usuario));
-          this.root.navigateByUrl("/afiliado");
+          this.iniciarSesionComoPaciente(dni, contra);
         }
       },
       error: (err) => {
@@ -86,6 +88,35 @@ export class RegistroComponent {
     }
   }
 
+  private iniciarSesionComoPaciente(dni: Usuario['dni'], contra: Usuario['contra']): void {
+    const tipoUsuario = 'Paciente';
+    this.consultaBackApi.login({ dni, contra, tipoUsuario }).subscribe({
+      next: usuarios => {
+        const paciente = usuarios?.[0];
+        if (!paciente?.id || !paciente.sessionToken) {
+          this.volverAlIngresoTrasRegistro();
+          return;
+        }
+
+        sessionStorage.setItem('user', JSON.stringify({
+          id: paciente.id,
+          dni: paciente.dni,
+          nombre: paciente.nombre,
+          tipoUsuario,
+          sessionToken: paciente.sessionToken
+        }));
+        void this.root.navigateByUrl('/afiliado');
+      },
+      error: () => this.volverAlIngresoTrasRegistro()
+    });
+  }
+
+  private volverAlIngresoTrasRegistro(): void {
+    sessionStorage.removeItem('user');
+    this.notifService.mostrarError('La cuenta se creó. Ingresá con tu DNI y contraseña.');
+    void this.root.navigateByUrl('/login');
+  }
+
   /* 
    Funcion para validar campos
   */
@@ -100,7 +131,8 @@ export class RegistroComponent {
       this.validar = "admin";
       return false;
     }
-    if (this.usuario.nombre == "" || this.usuario.apellido == "" || this.usuario.dni == null || this.usuario.telefono == null) {
+    if (!this.usuario.nombre.trim() || !this.usuario.apellido.trim() || !this.usuario.dni ||
+        !String(this.usuario.telefono ?? '').trim()) {
       this.validar = "vacio";
       return false;
     } else {
@@ -151,6 +183,14 @@ export class RegistroComponent {
       return false;
     } else {
       this.validar = "lleno";
+    }
+    if (this.tieneTitular && !this.usuario.parentesco) {
+      this.validar = "vacio";
+      return false;
+    }
+    if (this.tieneTitular && this.dniTitularValido !== true) {
+      this.notifService.mostrarError('Verificá el DNI del titular para continuar.');
+      return false;
     }
     console.log("Todos los campos estan ok");
     return true;
@@ -217,15 +257,15 @@ export class RegistroComponent {
   }
 
   verificarTitular() {
-    this.usuario.dniTitular = Number(this.dniTitular);
-    if (this.usuario.dniTitular && this.usuario.dniTitular.toString().length === 8) {
-      this.consultaBackApi.existeTitular(this.usuario.dniTitular).subscribe({
+    const dniTitular = this.dniTitular;
+    if (/^\d{8}$/.test(dniTitular)) {
+      this.consultaBackApi.existeTitular(Number(dniTitular)).subscribe({
         next: (existe) => {
-          this.dniTitularValido = existe;
+          if (this.dniTitular === dniTitular) this.dniTitularValido = existe;
         },
         error: (err) => {
           console.error('Error al verificar titular', err);
-          this.dniTitularValido = false;
+          if (this.dniTitular === dniTitular) this.dniTitularValido = false;
         }
       });
     } else {

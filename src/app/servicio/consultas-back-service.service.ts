@@ -1,3 +1,4 @@
+import { environment } from '../../environments/environment';
 import { HttpClient,HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Usuario } from '../entidades/Usuario';
@@ -13,12 +14,8 @@ import { Turno } from '../entidades/Turno';
 })
 export class ConsultasBackServiceService {
 
-  // varirar entre correr el back local o en nube
-   //private APIURL: string = "https://nitotito-clienteapi.mdbgo.io";
-   //private APIURL: string = "http://localhost:3000";
 
-   //Nuevo servicio en JAVA
-   private APIURL: string = "http://localhost:8080";
+  private readonly APIURL = environment.apiUrl;
 
 
   constructor(public http: HttpClient) { }
@@ -176,8 +173,18 @@ getReporteTurnosCancelados(fechaInicio: string, fechaFin: string) {
     );
   }
   
+  logout() {
+    return this.http.post(this.APIURL + '/logout', {});
+  }
+
+  reprogramarTurno(id: number, horario: { fechaActual: string; horaActual: string; fecha: string; hora: string }) {
+    return this.http.put<{ fecha: string; hora: string; comprobanteEnviado?: boolean }>(
+      this.APIURL + '/reprogramarTurno/' + id, horario
+    );
+  }
+
   cancelarTurno(id: number) {
-    return this.http.get(`${this.APIURL}/cancelarTurno/${id}`, {});
+    return this.http.put(`${this.APIURL}/cancelarTurno/${id}`, {});
   }
 
   // Función que manejará los errores

@@ -482,3 +482,22 @@ form button:active {
         justify-content: space-between;
     }
 }
+.filtro-turnos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .625rem;
+    margin-block: .75rem 1rem;
+}
+
+.filtro-turnos input {
+    padding: .5rem;
+    border: 1px solid #b1bcb6;
+    border-radius: .375rem;
+}
+
+.filtro-turnos button:disabled {
+    opacity: .55;
+    cursor: default;
+    transform: none;
+}

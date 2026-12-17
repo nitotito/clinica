@@ -1,7 +1,8 @@
 import { Component } from '@angular/core';
 import { MedicosPipe } from '../../pipes/medicos.pipe'; 
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgForm } from '@angular/forms';
+import { PasswordFieldComponent } from '../password-field/password-field.component';
 import { ConsultasBackServiceService } from '../../servicio/consultas-back-service.service';
 import { Medico } from '../../entidades/Medico';
 import html2canvas from 'html2canvas';
@@ -13,7 +14,7 @@ import { trigger, transition, style, animate } from '@angular/animations';
 @Component({
   selector: 'app-administrador',
   standalone: true,
-  imports: [MedicosPipe,CommonModule,FormsModule],
+  imports: [MedicosPipe, CommonModule, FormsModule, PasswordFieldComponent],
   templateUrl: './administrador.component.html',
   styleUrl: './administrador.component.css',
   animations: [
@@ -34,6 +35,8 @@ export class AdministradorComponent {
   public filtro:String ="";
   public datoUsuario:any = sessionStorage.getItem('user');
   public datoU:any;
+  altaPasswordVisible = false;
+  guardandoPerfil = false;
   showDisponibilidadForm = false;
   showTurnosList = false;
   turno: any;
@@ -312,60 +315,50 @@ public generarPDF() {
     return this.nuevoUsuario.tipoUsuario === 'medico' || this.nuevoUsuario.tipoUsuario === 'tecnico';
   }
 
-  guardarUsuario() {
-    if (!this.nuevoUsuario.tipoUsuario || !this.nuevoUsuario.nombre || !this.nuevoUsuario.dni) {
-      this.notifService.mostrarError('Por favor complete los campos obligatorios.');
-      return;
-    }   
-    if (!this.nuevoUsuario.contrasenia) {
-      this.notifService.mostrarError('La contraseña es obligatoria.');
-      return;
-    }
-    if (this.nuevoUsuario.contrasenia.toString().length < 8 ) {
-      this.notifService.mostrarError('La contraseña tiene que tener un minimo de 8 caracteres');
-      console.log('La contraseña tiene que tener un minimo de 8 caracteres');
-      return;
-    }
+  guardarUsuario(formulario: NgForm) {
+    if (this.guardandoPerfil) return;
 
-    const password = this.nuevoUsuario.contrasenia.trim();
-    const regexEspecial = new RegExp('[!@#$%^&*(),.?":{}|<>]');
-    if (!regexEspecial.test(password)) {
+    const perfil = this.nuevoUsuario;
+    if (formulario.invalid || !perfil.nombre.trim() || !perfil.apellido.trim() || !perfil.email.trim()) {
+      formulario.form.markAllAsTouched();
+      this.notifService.mostrarError('Completá los campos marcados con un asterisco.');
+      return;
+    }
+    if (!/^\d{8}$/.test(String(perfil.dni))) {
+      this.notifService.mostrarError('El DNI debe tener 8 dígitos.');
+      return;
+    }
+    if (perfil.contrasenia.length < 8) {
+      this.notifService.mostrarError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(perfil.contrasenia)) {
       this.notifService.mostrarError('La contraseña debe contener al menos un carácter especial.');
-       return;
-    }
-    if (this.nuevoUsuario.dni.toString().length !== 8 ) {
-      this.notifService.mostrarError('El dni tiene que tener 8 caracteres.');
-      console.log('El dni debe tener al menos 8 caracteres');
       return;
     }
-    console.log("tipo usuario a guardar: ", this.nuevoUsuario.tipoUsuario);
-    switch(this.nuevoUsuario.tipoUsuario){
-      case "administrativo":
-          this.backservice.registrarAdmin(this.nuevoUsuario).subscribe({
-            next: (res) => {
-              console.log('🧾 Usuario guardado:', res);
-            },
-            error: (err)=>{
-              console.log("error al guardar : ", err);
-            }
 
-          })
-        break;
-      case "tecnico":   
-      case "medico":  
-          this.backservice.registrarMed(this.nuevoUsuario).subscribe({
-            next: (res) => {
-              console.log('🧾 Usuario guardado:', res);
-            },
-            error: (err)=>{
-              console.log("error al guardar : ", err);
-            }
+    const alta = perfil.tipoUsuario === 'administrativo'
+      ? this.backservice.registrarAdmin(perfil)
+      : this.backservice.registrarMed(perfil);
 
-          })
-        break;
-    }
-    this.notifService.mostrarExito('Usuario guardado correctamente.');
-    this.nuevoUsuario = { tipoUsuario: '', nombre: '', apellido: '', email: '', dni: '', telefono: '', matricula: '', especialidad: '' };
+    this.guardandoPerfil = true;
+    alta.subscribe({
+      next: () => {
+        this.guardandoPerfil = false;
+        this.altaPasswordVisible = false;
+        this.nuevoUsuario = {
+          tipoUsuario: '', nombre: '', apellido: '', email: '', dni: '', telefono: '',
+          matricula: '', especialidad: '', contrasenia: ''
+        };
+        formulario.resetForm(this.nuevoUsuario);
+        this.notifService.mostrarExito('Usuario guardado correctamente.');
+      },
+      error: err => {
+        this.guardandoPerfil = false;
+        this.altaPasswordVisible = false;
+        this.notifService.mostrarError(err.error?.mensaje || 'No se pudo guardar el perfil.');
+      }
+    });
   }
 
   generarInforme(tipo: string) {
@@ -413,7 +406,12 @@ public generarPDF() {
         return;
       }
 
-      // 🧩 Llamamos al back que devuelve el PDF
+      if (fechaDesde > fechaHasta) {
+        this.notifService.mostrarError('La fecha desde debe ser anterior o igual a la fecha hasta.');
+        return;
+      }
+
+      // El informe usa la fecha agendada del turno.
       this.backservice.getReporteTurnosCancelados(fechaDesde, fechaHasta).subscribe({
         next: (pdfBlob: Blob) => {
           const blob = new Blob([pdfBlob], { type: 'application/pdf' });
@@ -422,7 +420,7 @@ public generarPDF() {
            // Crear enlace de descarga
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'reporte_medicos.pdf';
+            a.download = 'turnos_cancelados.pdf';
             document.body.appendChild(a);
             a.click();
 

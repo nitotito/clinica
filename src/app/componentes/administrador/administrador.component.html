@@ -121,9 +121,9 @@
       <div *ngIf="activeSection === 'administrar'" class="admin-section" @fadeInOut>
         <h3>Administrar usuarios</h3>
 
-        <form #adminForm="ngForm" (ngSubmit)="guardarUsuario()">
-          <!-- Tipo de usuario -->
-          <label for="tipoUsuario">Tipo de usuario:</label>
+        <form #adminForm="ngForm" (ngSubmit)="guardarUsuario(adminForm)">
+          <p class="field-guide"><span class="required-mark" aria-hidden="true">*</span> Campos obligatorios</p>
+          <label for="tipoUsuario">Tipo de usuario <span class="required-mark" aria-hidden="true">*</span></label>
           <select id="tipoUsuario" name="tipoUsuario" [(ngModel)]="nuevoUsuario.tipoUsuario" required>
             <option value="">Seleccione una opción</option>
             <option value="medico">Médico</option>
@@ -135,47 +135,50 @@
 
           <!-- Campos básicos -->
           <div class="form-group">
-            <label>Nombre:</label>
-            <input type="text" name="nombre" [(ngModel)]="nuevoUsuario.nombre" required />
+            <label for="alta-nombre">Nombre <span class="required-mark" aria-hidden="true">*</span></label>
+            <input id="alta-nombre" type="text" name="nombre" [(ngModel)]="nuevoUsuario.nombre" required />
           </div>
 
           <div class="form-group">
-            <label>Apellido:</label>
-            <input type="text" name="apellido" [(ngModel)]="nuevoUsuario.apellido" required />
+            <label for="alta-apellido">Apellido <span class="required-mark" aria-hidden="true">*</span></label>
+            <input id="alta-apellido" type="text" name="apellido" [(ngModel)]="nuevoUsuario.apellido" required />
           </div>
 
           <div class="form-group">
-            <label>Email:</label>
-            <input type="email" name="email" [(ngModel)]="nuevoUsuario.email" required />
+            <label for="alta-email">Correo electrónico <span class="required-mark" aria-hidden="true">*</span></label>
+            <input id="alta-email" type="email" name="email" [(ngModel)]="nuevoUsuario.email" required />
           </div>
 
           <div class="form-group">
-            <label>DNI:</label>
-            <input type="text" name="dni" [(ngModel)]="nuevoUsuario.dni" required />
+            <label for="alta-dni">DNI <span class="required-mark" aria-hidden="true">*</span></label>
+            <input id="alta-dni" type="text" inputmode="numeric" name="dni" [(ngModel)]="nuevoUsuario.dni" required />
           </div>
 
           <div class="form-group">
-            <label>Teléfono:</label>
-            <input type="text" name="telefono" [(ngModel)]="nuevoUsuario.telefono" required />
+            <label for="alta-telefono">Teléfono <span class="required-mark" aria-hidden="true">*</span></label>
+            <input id="alta-telefono" type="tel" name="telefono" [(ngModel)]="nuevoUsuario.telefono" required />
           </div>
 
           <!-- Solo para médico o técnico -->
           <div *ngIf="esMedicoOTecnico()" class="form-group">
-            <label>Matrícula:</label>
-            <input type="text" name="matricula" [(ngModel)]="nuevoUsuario.matricula" />
+            <label for="alta-matricula">Matrícula <span class="optional-mark">(opcional)</span></label>
+            <input id="alta-matricula" type="text" name="matricula" [(ngModel)]="nuevoUsuario.matricula" />
           </div>
 
           <div *ngIf="esMedicoOTecnico()" class="form-group">
-            <label>Especialidad:</label>
-            <input type="text" name="especialidad" [(ngModel)]="nuevoUsuario.especialidad" />
+            <label for="alta-especialidad">Especialidad <span class="optional-mark">(opcional)</span></label>
+            <input id="alta-especialidad" type="text" name="especialidad" [(ngModel)]="nuevoUsuario.especialidad" />
           </div>
 
           <div class="form-group">
-            <label>Contraseña:</label>
-            <input type="password" name="telefono" [(ngModel)]="nuevoUsuario.contrasenia" required />
+            <label for="alta-password">Contraseña <span class="required-mark" aria-hidden="true">*</span></label>
+            <app-password-field inputId="alta-password" [(visible)]="altaPasswordVisible">
+              <input id="alta-password" [type]="altaPasswordVisible ? 'text' : 'password'" name="contrasenia"
+                autocomplete="new-password" [(ngModel)]="nuevoUsuario.contrasenia" required />
+            </app-password-field>
           </div>
 
-          <button class="botonGuardar" type="submit"@fadeInOut>Guardar</button>
+          <button class="botonGuardar" type="submit" [disabled]="guardandoPerfil" @fadeInOut>{{ guardandoPerfil ? 'Guardando…' : 'Guardar' }}</button>
         </form>
       </div>
 
@@ -268,13 +271,14 @@
       <!-- Modal: Turnos cancelados-->
       <div class="modal" *ngIf="modalActivo === 'turnosCancelados'" @fadeInOut>
         <div class="modal-content">
-          <h3>Informe: Turnos médicos por fecha</h3>
-          <label>Fecha desde:</label>
-          <input type="date" [(ngModel)]="filtros.fechaDesde">
-          <label>Fecha hasta:</label>
-          <input type="date" [(ngModel)]="filtros.fechaHasta">
+          <h3>Informe de turnos cancelados</h3>
+          <p>Elegí el rango de fechas en que estaban agendados los turnos.</p>
+          <label for="cancelados-desde">Fecha del turno desde</label>
+          <input id="cancelados-desde" type="date" [(ngModel)]="filtros.fechaDesde" [attr.max]="filtros.fechaHasta || null">
+          <label for="cancelados-hasta">Fecha del turno hasta</label>
+          <input id="cancelados-hasta" type="date" [(ngModel)]="filtros.fechaHasta" [attr.min]="filtros.fechaDesde || null">
           <div class="modal-actions">
-            <button (click)="generarInforme('turnosCancelados')"@fadeInOut>Generar</button>
+            <button (click)="generarInforme('turnosCancelados')" @fadeInOut>Generar PDF</button>
             <button (click)="cerrarModal()" @fadeInOut>Cancelar</button>
           </div>
         </div>
