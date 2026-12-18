@@ -79,10 +79,13 @@ export class AfiliadoComponent {
 
   // Formatear la fecha como yyyy-mm-dd para usar en min y max
   formatDate(date: Date): string {
-    return date.toLocaleDateString('sv-SE');
+    return date.toLocaleDateString('sv-SE', this.versionPublicada
+      ? { timeZone: 'America/Argentina/Buenos_Aires' }
+      : undefined);
   }
 
   mostrarEspecialidades() {
+    this.minDate = this.formatDate(new Date());
     this.cerrarReprogramacion();
     console.log("this 1")
     this.clearVariablesPaciente();
@@ -143,17 +146,18 @@ export class AfiliadoComponent {
     const franjas = horarios.filter(horario =>
       String(horario.dias).split(',').some(valor => valor.trim().toLowerCase() === dia)
     );
-    if (!franjas.length) return;
+    const soloFuturos = this.versionPublicada || !!this.turnoAReprogramar;
+    const horaVigente = (hora: string) => !soloFuturos || this.instanteDelTurno(fecha, hora) > Date.now();
+    const candidatas = [...new Set(franjas.flatMap(franja => this.generarHorasDisponibles(franja.desde, franja.hasta)))]
+      .filter(horaVigente).sort();
+    if (!candidatas.length) return;
 
     this.cargandoHorarios = true;
     this.consultaBackApi.getHour(franjas[0].id_medico, fecha).subscribe({
       next: turnos => {
         if (consulta !== this.consultaHorarios) return;
         const ocupados = new Set(turnos.map(turno => turno.hora.padStart(5, '0')));
-        const candidatas = franjas.flatMap(franja => this.generarHorasDisponibles(franja.desde, franja.hasta));
-        this.availableHours = [...new Set(candidatas)].sort().filter(hora =>
-          !ocupados.has(hora) && (!this.turnoAReprogramar || this.instanteDelTurno(fecha, hora) > Date.now())
-        );
+        this.availableHours = candidatas.filter(hora => !ocupados.has(hora) && horaVigente(hora));
         this.hasAvailableHours = this.availableHours.length > 0;
         this.cargandoHorarios = false;
       },
@@ -178,6 +182,11 @@ export class AfiliadoComponent {
   confirmarTurno(hour: string) {
     if (this.turnoAReprogramar) {
       this.confirmarReprogramacion(hour);
+      return;
+    }
+    if (this.versionPublicada && this.selectedDate && this.instanteDelTurno(this.selectedDate, hour) <= Date.now()) {
+      this.notifService.mostrarError('Ese horario ya pasó. Elegí otro.');
+      this.onDateSelect();
       return;
     }
     console.log("Incio funcion confirmar turno");
