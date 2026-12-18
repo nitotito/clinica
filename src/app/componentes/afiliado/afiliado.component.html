@@ -38,7 +38,8 @@
                 <p *ngIf="!cargandoDisponibilidad && !opcionesDisponibilidad.length">No hay profesionales disponibles.</p>
                 <div *ngIf="opcionesDisponibilidad.length">
                     <label for="profesional-select">Profesional:</label>
-                    <select id="profesional-select" [(ngModel)]="disponibilidad" (ngModelChange)="onDateSelect()">
+                    <select id="profesional-select" [class.profesional-compacto]="versionPublicada"
+                        [(ngModel)]="disponibilidad" (ngModelChange)="onDateSelect()">
                         <option [ngValue]="null">Seleccioná un profesional</option>
                         <option *ngFor="let opcion of opcionesDisponibilidad" [ngValue]="opcion.horario">
                             {{ opcion.nombre }} ({{ opcion.horario.dias }} · {{ opcion.horario.desde }}–{{ opcion.horario.hasta }})
@@ -221,6 +222,7 @@
         <!-- Mensaje de éxito con animación -->
         <div class="success-message" [ngClass]="{ 'show': mostrarMensajeExito, 'hidden': !mostrarMensajeExito }">
             <h2>Turno guardado con éxito</h2>
+            <p *ngIf="comprobantePendiente">Estamos preparando el comprobante para enviártelo por correo.</p>
             <p *ngIf="!comprobanteEnviado">El turno quedó reservado. No se pudo enviar el comprobante por correo.</p>
             <button (click)="regresar()">Regresar</button>
         </div>

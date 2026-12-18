@@ -438,6 +438,13 @@ li {
     padding: 10px;
 }
 
+#disponibilidad #profesional-select.profesional-compacto {
+    width: min(100%, 30rem);
+    height: 44px;
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+}
+
 #disponibilidad select:hover {
     border-color: #45a049;
 }

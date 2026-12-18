@@ -22,6 +22,8 @@ type TurnoParaReprogramar = Pick<Turno, 'estado' | 'fecha' | 'hora' | 'especiali
   styleUrl: './afiliado.component.css'
 })
 export class AfiliadoComponent {
+  readonly versionPublicada = ['clinica-salud-tesis.web.app', 'clinica-salud-tesis.firebaseapp.com']
+    .includes(location.hostname);
   inputValue: string = '';
   especialidades!: string[];
   especialidadesVisible: boolean = false;
@@ -37,6 +39,7 @@ export class AfiliadoComponent {
   mensajeReprogramacion = '';
   private consultaHorarios = 0;
   comprobanteEnviado = true;
+  comprobantePendiente = false;
   selectedDate: string | null = null;
   selectedHour: string | null = null; 
   availableHours: string[] = []; 
@@ -210,10 +213,11 @@ export class AfiliadoComponent {
           };
           console.log("Turno a guardar: ", turno);
           this.guardandoTurno = true;
-          this.consultaBackApi.guardarTurno(turno).subscribe({
+          this.consultaBackApi.guardarTurno(turno, this.versionPublicada).subscribe({
             next: response => {
               this.guardandoTurno = false;
               this.comprobanteEnviado = response.comprobanteEnviado !== false;
+              this.comprobantePendiente = response.comprobantePendiente === true;
               this.especialidadesVisible = false;
               this.mostrarMensajeExito = true;
               this.notifService.mostrarExito('Turno guardado con éxito.');

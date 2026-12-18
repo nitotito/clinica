@@ -101,8 +101,12 @@ getReporteTurnosCancelados(fechaInicio: string, fechaFin: string) {
       );
   }
 
-  guardarTurno(turno: { id_paciente: any; id_medico: any;  especialidad: string | null; fecha: string | null; hora: string | null; }): Observable<any> {
-    return this.http.post<any>(`${this.APIURL}/guardarTurno`, turno);
+  guardarTurno(turno: { id_paciente: number; id_medico: number; especialidad: string | null; fecha: string | null; hora: string | null; },
+    comprobanteEnSegundoPlano = false) {
+    return this.http.post<{ comprobanteEnviado?: boolean; comprobantePendiente?: boolean }>(
+      `${this.APIURL}/guardarTurno`, turno,
+      { params: comprobanteEnSegundoPlano ? { comprobanteEnSegundoPlano: 'true' } : {} }
+    );
   }
 
   getHour(id_medico: number, fecha: string): Observable<any[]> {
